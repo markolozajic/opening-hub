@@ -30,6 +30,14 @@ const B3 = fenSeq(['Nf3', 'Nc6', 'e4']);
 const P = fenSeq(['e4', 'e5', 'Nf3', 'Nc6']);
 const P_CHILD = fenSeq(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4']);
 
+const D1 = fenSeq(['d4']);
+const D2 = fenSeq(['d4', 'd5']);
+const D3 = fenSeq(['d4', 'd5', 'c4']);
+const Q = fenSeq(['d4', 'd5', 'c4', 'Nc6']);
+const C1 = fenSeq(['c4']);
+const C2 = fenSeq(['c4', 'Nc6']);
+const C3 = fenSeq(['c4', 'Nc6', 'd4']);
+
 const rep: Repertoire = 'white';
 
 async function flush(): Promise<void> {
@@ -47,6 +55,20 @@ async function buildTransposition(): Promise<void> {
   await addMove(rep, B1, 'Nc6', B2);
   await addMove(rep, B2, 'e4', B3);
   await addMove(rep, B3, 'e5', P);
+}
+
+async function buildTwoTranspositions(): Promise<void> {
+  await buildTransposition();
+
+  await addMove(rep, ROOT, 'd4', D1);
+  await addMove(rep, D1, 'd5', D2);
+  await addMove(rep, D2, 'c4', D3);
+  await addMove(rep, D3, 'Nc6', Q);
+
+  await addMove(rep, ROOT, 'c4', C1);
+  await addMove(rep, C1, 'Nc6', C2);
+  await addMove(rep, C2, 'd4', C3);
+  await addMove(rep, C3, 'd5', Q);
 }
 
 beforeEach(async () => {
@@ -104,6 +126,31 @@ describe('renamePositionAndPropagate', () => {
     expect(getPosition(rep, P_CHILD)?.name).toBe(`${pathTwo} 3. Bc4`);
     expect(getPosition(rep, A)?.name).toBe('Start, 1. e4');
     expect(getPosition(rep, B1)?.name).toBe('Start, 1. Nf3');
+  });
+
+  it('keeps the dialog open across sequential ambiguity prompts', async () => {
+    await buildTwoTranspositions();
+
+    const operation = renamePositionAndPropagate(rep, ROOT, 'Start');
+    await flush();
+    expect(ambiguityState.open).toBe(true);
+
+    const firstFen = ambiguityState.fen;
+    const firstChoice = ambiguityState.candidates[0];
+    chooseAmbiguityName(firstChoice);
+    await flush();
+
+    expect(ambiguityState.open).toBe(true);
+    expect(ambiguityState.fen).not.toBe(firstFen);
+
+    const secondFen = ambiguityState.fen;
+    const secondChoice = ambiguityState.candidates[0];
+    chooseAmbiguityName(secondChoice);
+    await operation;
+
+    expect(ambiguityState.open).toBe(false);
+    expect(getPosition(rep, firstFen)?.name).toBe(firstChoice);
+    expect(getPosition(rep, secondFen)?.name).toBe(secondChoice);
   });
 
   it('discards every change when the ambiguity prompt is cancelled', async () => {

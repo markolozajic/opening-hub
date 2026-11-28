@@ -25,11 +25,17 @@ interface QueueItem {
 
 export const ambiguityState = $state<{
   open: boolean;
+  answering: boolean;
+  promptId: number;
+  repertoire: Repertoire;
   fen: string;
   currentName?: string;
   candidates: string[];
 }>({
   open: false,
+  answering: false,
+  promptId: 0,
+  repertoire: 'white',
   fen: '',
   currentName: undefined,
   candidates: [],
@@ -37,28 +43,46 @@ export const ambiguityState = $state<{
 
 let pendingResolve: ((value: string | null) => void) | null = null;
 
-function askAmbiguity(fen: string, currentName: string | undefined, candidates: string[]): Promise<string | null> {
+function askAmbiguity(
+  repertoire: Repertoire,
+  fen: string,
+  currentName: string | undefined,
+  candidates: string[],
+): Promise<string | null> {
   return new Promise(resolve => {
     pendingResolve = resolve;
+    ambiguityState.open = true;
+    ambiguityState.answering = false;
+    ambiguityState.promptId += 1;
+    ambiguityState.repertoire = repertoire;
     ambiguityState.fen = fen;
     ambiguityState.currentName = currentName;
     ambiguityState.candidates = candidates;
-    ambiguityState.open = true;
   });
 }
 
 export function chooseAmbiguityName(name: string): void {
+  if (!pendingResolve || ambiguityState.answering) return;
   const resolve = pendingResolve;
   pendingResolve = null;
-  ambiguityState.open = false;
-  resolve?.(name);
+  ambiguityState.answering = true;
+  resolve(name);
 }
 
 export function cancelAmbiguity(): void {
   const resolve = pendingResolve;
   pendingResolve = null;
   ambiguityState.open = false;
+  ambiguityState.answering = false;
+  ambiguityState.candidates = [];
   resolve?.(null);
+}
+
+function endAmbiguity(): void {
+  pendingResolve = null;
+  ambiguityState.open = false;
+  ambiguityState.answering = false;
+  ambiguityState.candidates = [];
 }
 
 function buildIncomingParents(repertoire: Repertoire): Map<string, Set<string>> {
@@ -227,7 +251,7 @@ async function computePropagatedNames(
     if (!chosenFen || !chosenInfo) return names;
 
     const currentName = getPosition(repertoire, chosenFen)?.name;
-    const chosenName = await askAmbiguity(chosenFen, currentName, chosenInfo.options);
+    const chosenName = await askAmbiguity(repertoire, chosenFen, currentName, chosenInfo.options);
     if (chosenName === null) throw new NamePropagationCancelled();
 
     answers.set(chosenFen, { name: chosenName, known: new Set(chosenInfo.options) });
@@ -258,8 +282,12 @@ export async function renamePositionAndPropagate(
     return;
   }
 
-  const names = await computePropagatedNames(repertoire, fen, newName);
-  await applyPositionNames(repertoire, toUpdates(repertoire, names));
+  try {
+    const names = await computePropagatedNames(repertoire, fen, newName);
+    await applyPositionNames(repertoire, toUpdates(repertoire, names));
+  } finally {
+    endAmbiguity();
+  }
 }
 
 export async function setMoveMarkerAndPropagate(
@@ -279,15 +307,19 @@ export async function setMoveMarkerAndPropagate(
   const childName = deriveChildName(from.name, san, marker, depth, turn);
 
   let names = new Map<string, string>();
-  if (child) {
-    names = await computePropagatedNames(repertoire, edge.toFen, childName);
-  }
+  try {
+    if (child) {
+      names = await computePropagatedNames(repertoire, edge.toFen, childName);
+    }
 
-  await applyMoveMarkerAndPositionNames(
-    repertoire,
-    fromFen,
-    san,
-    marker,
-    toUpdates(repertoire, names),
-  );
+    await applyMoveMarkerAndPositionNames(
+      repertoire,
+      fromFen,
+      san,
+      marker,
+      toUpdates(repertoire, names),
+    );
+  } finally {
+    endAmbiguity();
+  }
 }
