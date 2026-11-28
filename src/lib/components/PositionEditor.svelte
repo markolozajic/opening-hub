@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Position, ComfortLevel, Link, PgnAttachment, Repertoire } from '../types';
   import { nav } from '../state/navigation.svelte';
-  import { setPositionName, setPositionComment, setComfortLevel, setForcedDraw, setPracticalDraw, addLink, removeLink, addPgnAttachment, removePgnAttachment, getPosition, updateLink } from '../db/positionStore.svelte';
+  import { setPositionComment, setComfortLevel, setForcedDraw, setPracticalDraw, addLink, removeLink, addPgnAttachment, removePgnAttachment, getPosition, updateLink } from '../db/positionStore.svelte';
+  import { renamePositionAndPropagate, NamePropagationCancelled } from '../state/namePropagation.svelte';
   import { getNovelty, getOnlineNovelty } from '../state/novelty.svelte';
   import { invalidateComfortCache } from '../state/comfort.svelte';
   import { invalidateDrawCounts } from '../state/drawCounts.svelte';
@@ -122,7 +123,15 @@
     saving = true;
     const r: Repertoire = position.repertoire;
     const f = position.fen;
-    await setPositionName(r, f, name || undefined);
+    try {
+      await renamePositionAndPropagate(r, f, name || undefined);
+    } catch (err) {
+      if (err instanceof NamePropagationCancelled) {
+        saving = false;
+        return;
+      }
+      throw err;
+    }
     await setPositionComment(r, f, comment || undefined);
     await setComfortLevel(r, f, comfort);
     invalidateComfortCache(r, f);

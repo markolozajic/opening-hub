@@ -64,13 +64,11 @@ describe('addMove', () => {
     await addMove(rep, ROOT, 'e4', A);
     const child = getPosition(rep, A);
     expect(child?.name).toBe('1. e4');
-    expect(child?.autoNamed).toBe(true);
   });
 
   it('does not overwrite an existing name', async () => {
     const pos = await getOrCreatePosition(rep, A);
     pos.name = 'My Opening';
-    pos.autoNamed = false;
     await addMove(rep, ROOT, 'e4', A);
     const child = getPosition(rep, A);
     expect(child?.name).toBe('My Opening');
@@ -116,16 +114,10 @@ describe('setComfortLevel', () => {
 });
 
 describe('setPositionName', () => {
-  it('sets name and marks autoNamed false', async () => {
+  it('sets name and clears it when undefined', async () => {
     await addMove(rep, ROOT, 'e4', A);
     await setPositionName(rep, A, 'King\'s Pawn');
-    const pos = getPosition(rep, A);
-    expect(pos?.name).toBe('King\'s Pawn');
-    expect(pos?.autoNamed).toBe(false);
-  });
-
-  it('clears name when undefined', async () => {
-    await addMove(rep, ROOT, 'e4', A);
+    expect(getPosition(rep, A)?.name).toBe('King\'s Pawn');
     await setPositionName(rep, A, undefined);
     expect(getPosition(rep, A)?.name).toBeUndefined();
   });
@@ -300,7 +292,6 @@ describe('addMove auto-naming edge cases', () => {
   it('auto-names with parent having manual name uses comma separator', async () => {
     const parent = getPosition(rep, ROOT);
     parent.name = "King's Pawn";
-    parent.autoNamed = false;
     await addMove(rep, ROOT, 'e4', A);
     const child = getPosition(rep, A);
     expect(child?.name).toBe("King's Pawn, 1. e4");
@@ -312,7 +303,6 @@ describe('addMove auto-naming edge cases', () => {
     await addMove(rep, ROOT, 'e4', A);
     const child = getPosition(rep, A);
     expect(child?.name).toBe('1. e4');
-    expect(child?.autoNamed).toBe(true);
   });
 
   it('does not re-auto-name when child already has an auto-name from previous addMove', async () => {
@@ -326,14 +316,12 @@ describe('addMove auto-naming edge cases', () => {
     await addMove(rep, ROOT, 'e4', A);
     const fromDb = await db.positions.get([rep, A]);
     expect(fromDb?.name).toBe('1. e4');
-    expect(fromDb?.autoNamed).toBe(true);
   });
 
   it('auto-name is present via getPosition immediately after addMove', async () => {
     await addMove(rep, ROOT, 'e4', A);
     const child = getPosition(rep, A);
     expect(child?.name).toBe('1. e4');
-    expect(child?.autoNamed).toBe(true);
   });
 });
 

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { nav } from '../state/navigation.svelte';
   import { labelData, recomputeLabels } from '../state/labels.svelte';
-  import { getPosition, setMoveMarker, setMoveNovelty, setMoveLabel, setComfortLevel, setForcedDraw, setPracticalDraw, setMoveOrder } from '../db/positionStore.svelte';
+  import { getPosition, setMoveNovelty, setMoveLabel, setComfortLevel, setForcedDraw, setPracticalDraw, setMoveOrder } from '../db/positionStore.svelte';
+  import { setMoveMarkerAndPropagate, NamePropagationCancelled } from '../state/namePropagation.svelte';
   import { findMoveNumber, findAllTranspositionPaths } from '../utils/positionQueries';
   import type { MovePathStep, MoveMarker, NoveltyMarker, ComfortLevel, MoveLabel } from '../types';
   import { COMFORT_COLORS, COMFORT_LABELS, MOVE_LABELS } from '../constants';
@@ -214,7 +215,16 @@
     const fen = nav.currentFen;
     const san = editMoveSan;
 
-    await setMoveMarker(rep, fen, san, editCurrentMarker);
+    const oldMarker = position?.moves[san]?.marker;
+    if (editCurrentMarker !== oldMarker) {
+      try {
+        await setMoveMarkerAndPropagate(rep, fen, san, editCurrentMarker);
+      } catch (err) {
+        if (err instanceof NamePropagationCancelled) return;
+        throw err;
+      }
+    }
+
     await setMoveNovelty(rep, fen, san, 'N', editCurrentIsNovelty);
     await setMoveNovelty(rep, fen, san, 'ON', editCurrentIsOnlineNovelty);
 

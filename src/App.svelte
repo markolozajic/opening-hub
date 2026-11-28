@@ -25,6 +25,7 @@
   import { loadFromDb } from './lib/state/preparation.svelte';
   import PreparationPanel from './lib/components/PreparationPanel.svelte';
   import SettingsPanel from './lib/components/SettingsPanel.svelte';
+  import NameAmbiguityDialog from './lib/components/NameAmbiguityDialog.svelte';
   import { initSync } from './lib/state/gistSync.svelte';
   import { Search, Upload, Download, BookOpen, Trash2, AlertTriangle, ArrowLeft, Target, Cog } from '@lucide/svelte';
 
@@ -374,6 +375,8 @@
 {#if nav.showMoveChooser}
   <MoveChooser />
 {/if}
+
+<NameAmbiguityDialog />
 
 <style>
   .loading {

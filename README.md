@@ -14,6 +14,7 @@ A client-side chess opening repertoire manager. Build and maintain your opening 
 - **Links** — attach YouTube, Chessable, Lichess, or custom URLs per position
 - **PGN attachments** — store example games per position
 - **Move markers** — annotate moves with `!!`, `!`, `!?`, `?!`, `?`, `??`
+- **Automatic titles** — renaming a position updates all downstream titles; quality markers are included automatically, and transposition conflicts prompt you to choose the title
 - **Drag-to-reorder** — reorder moves at any position
 - **Search** — search positions by name, comment, or FEN; filter by comfort level or leaf positions only
 - **Issues panel** — detects positions where a non-avoid line only has avoid children
@@ -59,7 +60,7 @@ Open the URL shown in the terminal (default `http://localhost:5173`).
 2. **Make moves** — click a piece, then click a highlighted square, or drag a piece.
 3. **Navigate** — use the navigation bar (←, Home, →) or click positions in the move path below the board.
 4. **Switch sides** — toggle between White and Black repertoires.
-5. **Edit a position** — click Edit to name it, set comfort, add comments/links/games, and assign move labels.
+5. **Edit a position** — click Edit to name it, set comfort, add comments/links/games, and assign move labels. Renaming also retitles downstream positions; transposition conflicts ask which title to use.
 6. **Search** — find positions by name, comment, or FEN.
 7. **Import/Export** — bring in PGN games or export your repertoire as PGN or JSON.
 

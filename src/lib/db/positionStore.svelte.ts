@@ -5,31 +5,10 @@ import { cacheKey, toChessJsFen, getTurn, normalizeFen } from '../utils/fen';
 import { invalidateNoveltyCache, invalidateOnlineNoveltyCache } from '../state/novelty.svelte';
 import { STARTING_FEN, STARTING_POSITION_COMMENT } from '../constants';
 import { findMoveNumber } from '../utils/positionQueries';
-import { formatNumberedSan } from '../utils/positionUtils';
+import { deriveChildName } from '../utils/nameUtils';
 import { toPlain } from '../utils/helpers';
 
 export const positionCache: Record<string, Position> = $state({});
-
-function computeAutoName(
-  parentName: string | undefined,
-  parentIsAutoNamed: boolean,
-  san: string,
-  labeledSan: string,
-  turn: 'w' | 'b',
-): string {
-  if (!parentName) return labeledSan;
-  if (parentIsAutoNamed) {
-    return parentName + ' ' + (turn === 'b' ? san : labeledSan);
-  }
-  {
-    const last = parentName.split(/[, ]+/).pop()?.trim() ?? '';
-    const stripped = last.replace(/^(?:\d+\.\.\.?\s*)/, '').replace(/[!?]+$/, '');
-    const isMove = /^(?:[NBKRQO]?x?[a-h][1-8](?:=[NBKRQO])?[+#]?|O-O(?:-O)?[+#]?)$/.test(stripped)
-      || /^[a-h][1-8](?:=[NBKRQO])?[+#]?$/.test(stripped);
-    if (isMove) return parentName + ' ' + (turn === 'b' ? san : labeledSan);
-  }
-  return parentName + ', ' + labeledSan;
-}
 
 async function ensureRoot(repertoire: Repertoire): Promise<void> {
   const key = cacheKey(repertoire, STARTING_FEN);
@@ -65,11 +44,17 @@ function migrateLegacyMarkers(p: Position): boolean {
   return changed;
 }
 
+function migrateLegacyAutoNamed(p: Position): boolean {
+  if (!('autoNamed' in p)) return false;
+  delete (p as Position & { autoNamed?: boolean }).autoNamed;
+  return true;
+}
+
 export async function initPositionStore(): Promise<void> {
   const all = await db.positions.toArray();
   for (const p of all) {
     positionCache[cacheKey(p.repertoire, p.fen)] = p;
-    if (migrateLegacyMarkers(p)) {
+    if (migrateLegacyMarkers(p) || migrateLegacyAutoNamed(p)) {
       p.updatedAt = Date.now();
       await db.positions.put(toPlain(p));
     }
@@ -169,9 +154,42 @@ export async function setPositionName(repertoire: Repertoire, fen: string, name:
   const pos = getPosition(repertoire, fen);
   if (!pos) return;
   pos.name = name;
-  pos.autoNamed = false;
   pos.updatedAt = Date.now();
   await db.positions.put(toPlain(pos));
+}
+
+export async function applyPositionNames(
+  repertoire: Repertoire,
+  updates: Map<string, string | undefined>,
+): Promise<void> {
+  const now = Date.now();
+  for (const [fen, name] of updates) {
+    const pos = getPosition(repertoire, fen);
+    if (!pos || pos.name === name) continue;
+    pos.name = name;
+    pos.updatedAt = now;
+    await db.positions.put(toPlain(pos));
+  }
+}
+
+export async function applyMoveMarkerAndPositionNames(
+  repertoire: Repertoire,
+  fromFen: string,
+  san: string,
+  marker: MoveMarker | undefined,
+  updates: Map<string, string | undefined>,
+): Promise<void> {
+  const from = getPosition(repertoire, fromFen);
+  if (!from || !from.moves[san]) return;
+  if (marker) {
+    from.moves[san].marker = marker;
+  } else {
+    delete from.moves[san].marker;
+  }
+  from.updatedAt = Date.now();
+  await db.positions.put(toPlain(from));
+  invalidateNoveltyCache(repertoire);
+  await applyPositionNames(repertoire, updates);
 }
 
 export async function setPositionComment(repertoire: Repertoire, fen: string, comment: string | undefined): Promise<void> {
@@ -189,14 +207,10 @@ async function autoNameChild(
   from: Position,
   to: Position,
 ): Promise<void> {
-  if (to.name || to.autoNamed === false) return;
+  if (to.name) return;
   const depth = findMoveNumber(repertoire, fromFen);
   const turn = getTurn(fromFen) as 'w' | 'b';
-  const labeledSan = depth !== null
-    ? formatNumberedSan(depth, turn, san) + (from.moves[san].marker ?? '')
-    : san;
-  to.name = computeAutoName(from.name, from.autoNamed ?? false, san, labeledSan, turn);
-  to.autoNamed = true;
+  to.name = deriveChildName(from.name, san, from.moves[san].marker, depth, turn);
   to.updatedAt = Date.now();
   await db.positions.put(toPlain(to));
 }
@@ -368,6 +382,7 @@ export async function importPositionsJson(json: string): Promise<Repertoire[]> {
 
   await db.transaction('rw', db.positions, db.preparation, async () => {
     for (const p of positions) {
+      migrateLegacyAutoNamed(p);
       const key = cacheKey(p.repertoire, p.fen);
       positionCache[key] = p;
       await db.positions.put(toPlain(p));

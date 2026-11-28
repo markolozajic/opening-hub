@@ -34,7 +34,6 @@ export interface Position {
   repertoire: Repertoire;
   fen: string;
   name?: string;
-  autoNamed?: boolean;
   moveOrder?: string[];
   dismissedTranspositions?: string[];
   comment?: string;
