@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Chess } from 'chess.js';
 import { normalizeFen } from '../lib/utils/fen';
+import { deriveChildName } from '../lib/utils/nameUtils';
 import { STARTING_FEN } from '../lib/constants';
 import type { Repertoire } from '../lib/types';
 import { db } from '../lib/db/schema';
@@ -213,5 +214,27 @@ describe('setMoveMarkerAndPropagate', () => {
 
     expect(getPosition(rep, B)?.name).toBe('1. e4 e5');
     expect(getPosition(rep, C)?.name).toBe('1. e4 e5 2. Nf3!');
+  });
+});
+
+describe('deriveChildName', () => {
+  it('continues after a pawn capture without repeating the move number', () => {
+    expect(deriveChildName('6. exf4', 'd5', undefined, 11, 'b')).toBe('6. exf4 d5');
+  });
+
+  it('recognizes promotion captures with check', () => {
+    expect(deriveChildName('12. exd8=Q+', 'Kxd8', undefined, 23, 'b')).toBe('12. exd8=Q+ Kxd8');
+  });
+
+  it('recognizes disambiguated piece moves', () => {
+    expect(deriveChildName('1. Nbd2', 'd5', undefined, 1, 'b')).toBe('1. Nbd2 d5');
+  });
+
+  it('recognizes castling written with zeroes', () => {
+    expect(deriveChildName('8. 0-0', 'd5', undefined, 15, 'b')).toBe('8. 0-0 d5');
+  });
+
+  it('keeps numbering when a fresh manual title segment starts', () => {
+    expect(deriveChildName('Sicilian Defense', 'd5', undefined, 3, 'b')).toBe('Sicilian Defense, 2...d5');
   });
 });

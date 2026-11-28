@@ -1,12 +1,13 @@
 import type { MoveMarker } from '../types';
 import { formatNumberedSan } from './positionUtils';
 
+const MOVE_TOKEN = /^(?:[O0]-[O0](?:-[O0])?|[NBKRQ](?:[a-h]|[1-8]|[a-h][1-8])?x?[a-h][1-8]|[a-h](?:x[a-h])?[1-8](?:=[NBKRQ])?)[+#]?$/;
+
 function isMoveToken(token: string): boolean {
   const stripped = token
     .replace(/^(?:\d+\.\.\.?\s*)/, '')
     .replace(/[!?]+$/, '');
-  return /^(?:[NBKRQO]?x?[a-h][1-8](?:=[NBKRQO])?[+#]?|O-O(?:-O)?[+#]?)$/.test(stripped)
-    || /^[a-h][1-8](?:=[NBKRQO])?[+#]?$/.test(stripped);
+  return MOVE_TOKEN.test(stripped);
 }
 
 export function deriveChildName(
